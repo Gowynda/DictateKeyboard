@@ -24,9 +24,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      
-
       # Das Android-SDK ist auf den GitHub-Rechnern schon vorhanden (ANDROID_HOME).
+      # Die Aktion android-actions/setup-android ist hier mit sdkmanager abgestuerzt.
       # Versionen laut gradle.properties (compileSdk 36) und gradle/tools.versions.toml
       # (Build-Tools 36.0.0, NDK 29.0.14206865, CMake 4.1.2).
       - name: SDK-Pakete installieren
