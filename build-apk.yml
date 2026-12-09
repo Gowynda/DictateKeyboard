@@ -24,14 +24,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Android-SDK einrichten
-        uses: android-actions/setup-android@v3
+      
 
+      # Das Android-SDK ist auf den GitHub-Rechnern schon vorhanden (ANDROID_HOME).
       # Versionen laut gradle.properties (compileSdk 36) und gradle/tools.versions.toml
       # (Build-Tools 36.0.0, NDK 29.0.14206865, CMake 4.1.2).
       - name: SDK-Pakete installieren
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865' 'cmake;4.1.2'
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; fi
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865' 'cmake;4.1.2'
 
       - name: Gradle einrichten
         uses: gradle/actions/setup-gradle@v4
