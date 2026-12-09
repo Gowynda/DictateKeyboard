@@ -1,0 +1,82 @@
+name: Build debug APK
+
+# Nur von Hand starten (Reiter "Actions" -> "Build debug APK" -> "Run workflow").
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Das Projekt nennt JDK 17 in gradle/tools.versions.toml.
+      # Schlaegt der Bau wegen der Java-Version fehl, hier auf '21' stellen.
+      - name: Java einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android-SDK einrichten
+        uses: android-actions/setup-android@v3
+
+      # Versionen laut gradle.properties (compileSdk 36) und gradle/tools.versions.toml
+      # (Build-Tools 36.0.0, NDK 29.0.14206865, CMake 4.1.2).
+      - name: SDK-Pakete installieren
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865' 'cmake;4.1.2'
+
+      - name: Gradle einrichten
+        uses: gradle/actions/setup-gradle@v4
+
+      # Das Projekt liefert die Spracherkennungs-Bibliothek nicht mit.
+      # Das Skript laedt sherpa-onnx und ONNX Runtime und prueft die SHA-256-Summen.
+      - name: sherpa-onnx holen
+        run: bash tools/fetch-sherpa-onnx.sh
+
+      # Fuer die Offline-Uebersetzung. Der Gradle-Bau verlangt die Datei (nur arm64).
+      - name: Bergamot (Uebersetzung) bauen
+        run: bash tools/bergamot/build-android.sh arm64-v8a
+
+      # Stabiler Debug-Schluessel: Der erste Lauf erzeugt ihn, spaetere Laeufe
+      # holen ihn aus dem Cache. So lassen sich neue Builds ueber alte installieren.
+      # Der Cache wird bei 7 Tagen ohne Nutzung von GitHub geloescht.
+      - name: Debug-Schluessel wiederherstellen
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: dictate-debug-keystore-v1
+
+      - name: APK bauen
+        run: |
+          ./gradlew :app:assembleDebug \
+            --no-daemon --no-configuration-cache --max-workers=2 \
+            -Dorg.gradle.jvmargs=-Xmx2048m \
+            -Pkotlin.compiler.execution.strategy=in-process
+
+      - name: APK pruefen und Pruefsumme erzeugen
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk dist/
+          ls -l dist
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          for f in dist/*.apk; do
+            "$APKSIGNER" verify --verbose "$f"
+            sha256sum "$f" | tee "$f.sha256"
+          done
+
+      - name: APK hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: dictate-debug-apk
+          path: dist/*
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
