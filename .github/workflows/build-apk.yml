@@ -58,6 +58,17 @@ jobs:
           path: ~/.android/debug.keystore
           key: dictate-debug-keystore-v1
 
+      - name: Bedienungshilfe entfernen
+        run: |
+          python3 - <<'EOF'
+          import re
+          p = 'app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          s, n = re.subn(r'<service\b(?:(?!</service>|/>).)*?DictateAccessibilityService.*?</service>', '', s, flags=re.S)
+          assert n == 1, 'Dienst nicht gefunden'
+          open(p, 'w', encoding='utf-8').write(s)
+          EOF
+
       - name: APK bauen
         run: |
           ./gradlew :app:assembleDebug \
